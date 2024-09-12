@@ -25,7 +25,7 @@ CHANNEL_ID = int(os.environ.get("CHANNEL_ID", "-1002086919404"))
 OWNER_ID = int(os.environ.get("OWNER_ID", "6810248021"))
 
 #Port
-PORT = os.environ.get("PORT", "8050")
+PORT = os.environ.get("PORT", "8051")
 
 #Database 
 DB_URI = "mongodb+srv://ducatifccc:mE8gmVDNALIGNFAs@ducatifccc.hqqpml1.mongodb.net/?retryWrites=true&w=majority&appName=ducatifccc"
