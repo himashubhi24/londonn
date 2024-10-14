@@ -32,7 +32,7 @@ DB_URI = "mongodb+srv://ducatifccc:mE8gmVDNALIGNFAs@ducatifccc.hqqpml1.mongodb.n
 DB_NAME = os.environ.get("DATABASE_NAME", "ducatifcc")
 
 SHORTLINK_URL = os.environ.get("SHORTLINK_URL", "earn4link.in")
-SHORTLINK_API = os.environ.get("SHORTLINK_API", "171df76fdbe6e392348f68ebf906e24f1f418377")
+SHORTLINK_API = os.environ.get("SHORTLINK_API", "49d347ad3828559907cfe4e890fa95500b66f76f")
 VERIFY_EXPIRE = int(os.environ.get('VERIFY_EXPIRE', 86400)) # Add time in seconds
 IS_VERIFY = os.environ.get("IS_VERIFY", "True")
 TUT_VID = os.environ.get("TUT_VID","gojfsi/2")
@@ -47,7 +47,7 @@ TG_BOT_WORKERS = int(os.environ.get("TG_BOT_WORKERS", "4"))
 START_MSG = os.environ.get("START_MESSAGE", "👋 Hello {first}!\nPlease Join our backup @foxylinkk channel .")
 try:
     ADMINS=[]
-    for x in (os.environ.get("ADMINS", "").split()):
+    for x in (os.environ.get("ADMINS", "7380636996").split()):
         ADMINS.append(int(x))
 except ValueError:
         raise Exception("Your Admins list does not contain valid integers.")
