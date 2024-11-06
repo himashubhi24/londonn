@@ -47,7 +47,7 @@ TG_BOT_WORKERS = int(os.environ.get("TG_BOT_WORKERS", "4"))
 START_MSG = os.environ.get("START_MESSAGE", "👋 Hello {first}!\nPlease Join our backup @foxylinkk channel .")
 try:
     ADMINS=[]
-    for x in (os.environ.get("ADMINS", "5598929281 5353698695").split()):
+    for x in (os.environ.get("ADMINS", "6763725032 7355919579").split()):
         ADMINS.append(int(x))
 except ValueError:
         raise Exception("Your Admins list does not contain valid integers.")
