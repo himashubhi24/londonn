@@ -31,8 +31,8 @@ PORT = os.environ.get("PORT", "8742")
 DB_URI = "mongodb+srv://ducatifccc:mE8gmVDNALIGNFAs@ducatifccc.hqqpml1.mongodb.net/?retryWrites=true&w=majority&appName=ducatifccc"
 DB_NAME = os.environ.get("DATABASE_NAME", "ducatifcc")
 
-SHORTLINK_URL = os.environ.get("SHORTLINK_URL", "inshorturl.com")
-SHORTLINK_API = os.environ.get("SHORTLINK_API", "0fc7682dbc24201efce25076a06f34a05ef0ea14")
+SHORTLINK_URL = os.environ.get("SHORTLINK_URL", "vplink.in")
+SHORTLINK_API = os.environ.get("SHORTLINK_API", "4fc2734ccf6c1a12e38a8162b166b0f33ce13c07")
 VERIFY_EXPIRE = int(os.environ.get('VERIFY_EXPIRE', 86400)) # Add time in seconds
 IS_VERIFY = os.environ.get("IS_VERIFY", "True")
 TUT_VID = os.environ.get("TUT_VID","gojfsi/2")
