@@ -32,14 +32,14 @@ DB_URI = "mongodb+srv://ducatifccc:mE8gmVDNALIGNFAs@ducatifccc.hqqpml1.mongodb.n
 DB_NAME = os.environ.get("DATABASE_NAME", "ducatifcc")
 
 SHORTLINK_URL = os.environ.get("SHORTLINK_URL", "vplink.in")
-SHORTLINK_API = os.environ.get("SHORTLINK_API", "4fc2734ccf6c1a12e38a8162b166b0f33ce13c07")
+SHORTLINK_API = os.environ.get("SHORTLINK_API", "6e52aa9afd1fc8f27bd8df59efea42913d3b36c2")
 VERIFY_EXPIRE = int(os.environ.get('VERIFY_EXPIRE', 86400)) # Add time in seconds
 IS_VERIFY = os.environ.get("IS_VERIFY", "True")
 TUT_VID = os.environ.get("TUT_VID","gojfsi/2")
 
 
 #force sub channel id, if you want enable force sub
-FORCE_SUB_CHANNEL = int(os.environ.get("FORCE_SUB_CHANNEL", "-1002651862208"))
+FORCE_SUB_CHANNEL = int(os.environ.get("FORCE_SUB_CHANNEL", "-1002310377004"))
 
 TG_BOT_WORKERS = int(os.environ.get("TG_BOT_WORKERS", "4"))
 
@@ -47,7 +47,7 @@ TG_BOT_WORKERS = int(os.environ.get("TG_BOT_WORKERS", "4"))
 START_MSG = os.environ.get("START_MESSAGE", "👋 Hello {first}!\nPlease Join our backup @mahilalinks channel .")
 try:
     ADMINS=[]
-    for x in (os.environ.get("ADMINS", "6763725032 7355919579 7334816122").split()):
+    for x in (os.environ.get("ADMINS", "6763725032 7537050026").split()):
         ADMINS.append(int(x))
 except ValueError:
         raise Exception("Your Admins list does not contain valid integers.")
