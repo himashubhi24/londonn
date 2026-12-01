@@ -1,6 +1,8 @@
 # (c) CodeXBotz
 
+import hmac
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -35,7 +37,12 @@ btn.addEventListener('click',async()=>{btn.disabled=true;status.textContent='Loa
 
 @routes.get("/london/monetag/postback")
 async def monetag_postback(request):
+    expected_secret = os.environ.get("MONETAG_POSTBACK_SECRET", "")
+    supplied_secret = request.query.get("secret", "")
+    if not expected_secret or not hmac.compare_digest(supplied_secret, expected_secret):
+        raise web.HTTPForbidden(text="Invalid postback secret")
     data = {"received_at": datetime.now(timezone.utc).isoformat(), **dict(request.query)}
+    data["secret"] = "[redacted]"
     with POSTBACK_LOG.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     token = request.query.get("ymid", "")
