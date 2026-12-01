@@ -137,4 +137,11 @@ dmypy.json
 
 # Cython debug symbols
 cython_debug/
-
+.idea
+Bot.session
+filesharingbot.txt
+Bot.session-journal
+*.sqlite3
+*.sqlite3-*
+*.session*
+*.jsonl

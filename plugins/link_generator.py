@@ -3,15 +3,19 @@
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 from bot import Bot
-from config import ADMINS
 from helper_func import encode, get_message_id
+from plugins.link_admins import LINK_ADMINS
 
-@Bot.on_message(filters.private & filters.user(ADMINS) & filters.command('batch'))
+ACTIVE_LINK_SESSIONS = set()
+
+@Bot.on_message(filters.private & LINK_ADMINS & filters.command('batch'))
 async def batch(client: Client, message: Message):
+    ACTIVE_LINK_SESSIONS.add(message.from_user.id)
     while True:
         try:
             first_message = await client.ask(text = "Forward the First Message from DB Channel (with Quotes)..\n\nor Send the DB Channel Post Link", chat_id = message.from_user.id, filters=(filters.forwarded | (filters.text & ~filters.forwarded)), timeout=60)
         except:
+            ACTIVE_LINK_SESSIONS.discard(message.from_user.id)
             return
         f_msg_id = await get_message_id(client, first_message)
         if f_msg_id:
@@ -24,6 +28,7 @@ async def batch(client: Client, message: Message):
         try:
             second_message = await client.ask(text = "Forward the Last Message from DB Channel (with Quotes)..\nor Send the DB Channel Post link", chat_id = message.from_user.id, filters=(filters.forwarded | (filters.text & ~filters.forwarded)), timeout=60)
         except:
+            ACTIVE_LINK_SESSIONS.discard(message.from_user.id)
             return
         s_msg_id = await get_message_id(client, second_message)
         if s_msg_id:
@@ -38,14 +43,17 @@ async def batch(client: Client, message: Message):
     link = f"https://t.me/{client.username}?start={base64_string}"
     reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("🔁 Share URL", url=f'https://telegram.me/share/url?url={link}')]])
     await second_message.reply_text(f"<b>Here is your link</b>\n\n{link}", quote=True, reply_markup=reply_markup)
+    ACTIVE_LINK_SESSIONS.discard(message.from_user.id)
 
 
-@Bot.on_message(filters.private & filters.user(ADMINS) & filters.command('genlink'))
+@Bot.on_message(filters.private & LINK_ADMINS & filters.command('genlink'))
 async def link_generator(client: Client, message: Message):
+    ACTIVE_LINK_SESSIONS.add(message.from_user.id)
     while True:
         try:
             channel_message = await client.ask(text = "Forward Message from the DB Channel (with Quotes)..\nor Send the DB Channel Post link", chat_id = message.from_user.id, filters=(filters.forwarded | (filters.text & ~filters.forwarded)), timeout=60)
         except:
+            ACTIVE_LINK_SESSIONS.discard(message.from_user.id)
             return
         msg_id = await get_message_id(client, channel_message)
         if msg_id:
@@ -58,3 +66,4 @@ async def link_generator(client: Client, message: Message):
     link = f"https://t.me/{client.username}?start={base64_string}"
     reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("🔁 Share URL", url=f'https://telegram.me/share/url?url={link}')]])
     await channel_message.reply_text(f"<b>Here is your link</b>\n\n{link}", quote=True, reply_markup=reply_markup)
+    ACTIVE_LINK_SESSIONS.discard(message.from_user.id)

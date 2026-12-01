@@ -1,37 +1,11 @@
 #(©)Codexbotz
-#import logging
+
 import base64
 import re
 import asyncio
-from pyrogram import filters
-from pyrogram.enums import ChatMemberStatus
-from config import FORCE_SUB_CHANNEL, ADMINS
-from pyrogram.errors.exceptions.bad_request_400 import UserNotParticipant
+import logging
+from config import AUTO_DELETE_TIME, AUTO_DEL_SUCCESS_MSG
 from pyrogram.errors import FloodWait
-from shortzy import Shortzy
-import requests
-import time
-from datetime import datetime
-from database.database import user_data, db_verify_status, db_update_verify_status
-
-#logger = logging.getLogger(__name__)
-#logger.setLevel(logging.INFO)
-
-async def is_subscribed(filter, client, update):
-    if not FORCE_SUB_CHANNEL:
-        return True
-    user_id = update.from_user.id
-    if user_id in ADMINS:
-        return True
-    try:
-        member = await client.get_chat_member(chat_id = FORCE_SUB_CHANNEL, user_id = user_id)
-    except UserNotParticipant:
-        return False
-
-    if not member.status in [ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.MEMBER]:
-        return False
-    else:
-        return True
 
 async def encode(string):
     string_bytes = string.encode("ascii")
@@ -42,7 +16,7 @@ async def encode(string):
 async def decode(base64_string):
     base64_string = base64_string.strip("=") # links generated before this commit will be having = sign, hence striping them to handle padding errors.
     base64_bytes = (base64_string + "=" * (-len(base64_string) % 4)).encode("ascii")
-    string_bytes = base64.urlsafe_b64decode(base64_bytes) 
+    string_bytes = base64.urlsafe_b64decode(base64_bytes)
     string = string_bytes.decode("ascii")
     return string
 
@@ -57,7 +31,7 @@ async def get_messages(client, message_ids):
                 message_ids=temb_ids
             )
         except FloodWait as e:
-            await asyncio.sleep(e.x)
+            await asyncio.sleep(e.value)
             msgs = await client.get_messages(
                 chat_id=client.db_channel.id,
                 message_ids=temb_ids
@@ -92,34 +66,6 @@ async def get_message_id(client, message):
     else:
         return 0
 
-async def get_verify_status(user_id):
-    verify = await db_verify_status(user_id)
-    return verify
-
-async def update_verify_status(user_id, verify_token="", is_verified=False, verified_time=0, link=""):
-    current = await db_verify_status(user_id)
-    current['verify_token'] = verify_token
-    current['is_verified'] = is_verified
-    current['verified_time'] = verified_time
-    current['link'] = link
-    await db_update_verify_status(user_id, current)
-
-
-async def get_shortlink(url, api, link):
-    shortzy = Shortzy(api_key=api, base_site=url)
-    link = await shortzy.convert(link)
-    return link
-
-def get_exp_time(seconds):
-    periods = [('days', 86400), ('hours', 3600), ('mins', 60), ('secs', 1)]
-    result = ''
-    for period_name, period_seconds in periods:
-        if seconds >= period_seconds:
-            period_value, seconds = divmod(seconds, period_seconds)
-            result += f'{int(period_value)}{period_name}'
-    return result
-
-
 def get_readable_time(seconds: int) -> str:
     count = 0
     up_time = ""
@@ -141,5 +87,20 @@ def get_readable_time(seconds: int) -> str:
     up_time += ":".join(time_list)
     return up_time
 
+async def delete_file(messages, client, process):
+    await asyncio.sleep(AUTO_DELETE_TIME)
+    grouped = {}
+    for msg in messages:
+        grouped.setdefault(msg.chat.id, []).append(msg.id)
+    for chat_id, message_ids in grouped.items():
+        for offset in range(0, len(message_ids), 100):
+            chunk = message_ids[offset:offset + 100]
+            try:
+                await client.delete_messages(chat_id=chat_id, message_ids=chunk)
+            except FloodWait as e:
+                await asyncio.sleep(e.value)
+                await client.delete_messages(chat_id=chat_id, message_ids=chunk)
+            except Exception as e:
+                print(f"Batch delete failed in {chat_id}: {e}")
 
-subscribed = filters.create(is_subscribed)
+    # Silent expiry: do not leave a success notification after deleting media.

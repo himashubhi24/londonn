@@ -1,129 +1,155 @@
-#(Â©)CodeXBotz
-import asyncio
-import base64
-import logging
-import os
-import random
-import re
-import string
-import time
+#(©)CodeXBotz
 
-from pyrogram import Client, filters, __version__
+import os
+import asyncio
+from pyrogram import Client, filters
 from pyrogram.enums import ParseMode
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
+from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 from pyrogram.errors import FloodWait, UserIsBlocked, InputUserDeactivated
 
 from bot import Bot
-from config import (
-    ADMINS,
-    FORCE_MSG,
-    START_MSG,
-    CUSTOM_CAPTION,
-    IS_VERIFY,
-    VERIFY_EXPIRE,
-    SHORTLINK_API,
-    SHORTLINK_URL,
-    DISABLE_CHANNEL_BUTTON,
-    PROTECT_CONTENT,
-    TUT_VID,
-    OWNER_ID,
-)
-from helper_func import subscribed, encode, decode, get_messages, get_shortlink, get_verify_status, update_verify_status, get_exp_time
+from config import ADMINS, START_MSG, CUSTOM_CAPTION, DISABLE_CHANNEL_BUTTON, PROTECT_CONTENT, START_PIC, AUTO_DELETE_TIME, AUTO_DELETE_MSG, LEGACY_DB_CHANNEL_IDS
+from helper_func import decode, delete_file
 from database.database import add_user, del_user, full_userbase, present_user
-from shortzy import Shortzy
+from autopost_database import get_batch
+from admin_fsub_common import send_force_sub_gate
+from file_cache import get_or_fetch, send_cached
+from daily_stats import record_event
+from monetag_gate import consume_gate, create_gate
 
-@Bot.on_message(filters.command('start') & filters.private & subscribed)
+
+MONETAG_WEBAPP_URL = os.environ.get(
+    "MONETAG_WEBAPP_URL", "https://iluvinvoice.net/london/monetag"
+)
+
+
+@Bot.on_message(filters.command('start') & filters.private)
 async def start_command(client: Client, message: Message):
+    if await send_force_sub_gate(client, message):
+        return
     id = message.from_user.id
-    owner_id = ADMINS  # Fetch the owner's ID from config
-
-    # Check if the user is the owner
-    if id == owner_id:
-        # Owner-specific actions
-        # You can add any additional actions specific to the owner here
-        await message.reply("You are the owner! Additional actions can be added here.")
-
-    else:
-        if not await present_user(id):
-            try:
-                await add_user(id)
-            except:
-                pass
-
-        verify_status = await get_verify_status(id)
-        if verify_status['is_verified'] and VERIFY_EXPIRE < (time.time() - verify_status['verified_time']):
-            await update_verify_status(id, is_verified=False)
-
-        if "verify_" in message.text:
-            _, token = message.text.split("_", 1)
-            if verify_status['verify_token'] != token:
-                return await message.reply("Your token is invalid or Expired. Try again by clicking /start")
-            await update_verify_status(id, is_verified=True, verified_time=time.time())
-            if verify_status["link"] == "":
-                reply_markup = None
-            await message.reply(f"Your token successfully verified and valid for: 24 Hour", reply_markup=reply_markup, protect_content=False, quote=True)
-
-        elif len(message.text) > 7 and verify_status['is_verified']:
-            try:
-                base64_string = message.text.split(" ", 1)[1]
-            except:
+    if not await present_user(id):
+        try:
+            await add_user(id)
+            await record_event("new_user", id)
+        except:
+            pass
+    text = message.text
+    if len(text)>7:
+        try:
+            base64_string = text.split(" ", 1)[1]
+        except:
+            return
+        if base64_string.startswith("verified_"):
+            original_payload = consume_gate(base64_string[9:], id)
+            if not original_payload:
+                await message.reply_text("⚠️ Verification expired or incomplete. Please open the original file link and try again.")
                 return
-            _string = await decode(base64_string)
-            argument = _string.split("-")
-            if len(argument) == 3:
-                try:
-                    start = int(int(argument[1]) / abs(client.db_channel.id))
-                    end = int(int(argument[2]) / abs(client.db_channel.id))
-                except:
-                    return
-                if start <= end:
-                    ids = range(start, end+1)
-                else:
-                    ids = []
-                    i = start
-                    while True:
-                        ids.append(i)
-                        i -= 1
-                        if i < end:
-                            break
-            elif len(argument) == 2:
-                try:
-                    ids = [int(int(argument[1]) / abs(client.db_channel.id))]
-                except:
-                    return
-            temp_msg = await message.reply("Please wait...")
-            try:
-                messages = await get_messages(client, ids)
-            except:
-                await message.reply_text("Something went wrong..!")
-                return
-            await temp_msg.delete()
-
-            for msg in messages:
-                if bool(CUSTOM_CAPTION) & bool(msg.document):
-                    caption = CUSTOM_CAPTION.format(previouscaption="" if not msg.caption else msg.caption.html, filename=msg.document.file_name)
-                else:
-                    caption = "" if not msg.caption else msg.caption.html
-
-                if DISABLE_CHANNEL_BUTTON:
-                    reply_markup = msg.reply_markup
-                else:
-                    reply_markup = None
-
-                try:
-                    await msg.copy(chat_id=message.from_user.id, caption=caption, parse_mode=ParseMode.HTML, reply_markup=reply_markup, protect_content=PROTECT_CONTENT)
-                    await asyncio.sleep(0.5)
-                except FloodWait as e:
-                    await asyncio.sleep(e.x)
-                    await msg.copy(chat_id=message.from_user.id, caption=caption, parse_mode=ParseMode.HTML, reply_markup=reply_markup, protect_content=PROTECT_CONTENT)
-                except:
-                    pass
-
-        elif verify_status['is_verified']:
-            reply_markup = InlineKeyboardMarkup(
-                [[InlineKeyboardButton("About Me", callback_data="about"),
-                  InlineKeyboardButton("Close", callback_data="close")]]
+            base64_string = original_payload
+        else:
+            token = create_gate(id, base64_string)
+            webapp_url = f"{MONETAG_WEBAPP_URL}?token={token}"
+            await message.reply_text(
+                "🔒 <b>One short ad is required to unlock this file.</b>\n\nTap below, complete the ad, and your file will be released automatically.",
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton("▶️ Watch Ad & Unlock", web_app=WebAppInfo(url=webapp_url))
+                ]]),
             )
+            return
+        string = await decode(base64_string)
+        argument = string.split("-")
+        track_msgs = []
+        if len(argument) == 2 and argument[0] == "batch":
+            batch = await get_batch(argument[1])
+            if not batch or not batch.get("files"):
+                await message.reply_text("⚠️ This file link is unavailable right now. Please contact the owner.")
+                return
+            for item in batch["files"]:
+                try:
+                    sent = await client.send_cached_media(message.from_user.id, item["file_id"], protect_content=PROTECT_CONTENT)
+                    await record_event("file_received", id)
+                    if sent and AUTO_DELETE_TIME and AUTO_DELETE_TIME > 0: track_msgs.append(sent)
+                except FloodWait as e:
+                    await asyncio.sleep(e.value)
+                    sent = await client.send_cached_media(message.from_user.id, item["file_id"], protect_content=PROTECT_CONTENT)
+                    await record_event("file_received", id)
+                    if sent and AUTO_DELETE_TIME and AUTO_DELETE_TIME > 0: track_msgs.append(sent)
+                except Exception as e:
+                    print(f"Batch file delivery failed: {e}")
+        else:
+            db_channels = [int(client.db_channel.id)] + [int(x) for x in LEGACY_DB_CHANNEL_IDS]
+            selected_channel = None
+            ids = None
+            if len(argument) in (2, 3) and argument[0] == "get":
+                try: encoded_ids = [int(x) for x in argument[1:]]
+                except (TypeError, ValueError): return
+                for db_channel_id in db_channels:
+                    divisor = abs(db_channel_id)
+                    if divisor and all(x > 0 and x % divisor == 0 for x in encoded_ids):
+                        decoded_ids = [x // divisor for x in encoded_ids]
+                        selected_channel = db_channel_id
+                        break
+                if selected_channel is None:
+                    await message.reply_text("⚠️ This file link could not be resolved. Please contact the owner.")
+                    return
+                if len(decoded_ids) == 1: ids = decoded_ids
+                else:
+                    first, last = decoded_ids
+                    ids = range(first, last + 1) if first <= last else range(first, last - 1, -1)
+            if ids is None: return
+            for message_id in ids:
+                try:
+                    cached = await get_or_fetch(client, message_id, selected_channel)
+                    if not cached:
+                        continue
+                    sent = await send_cached(client, message.from_user.id, cached, PROTECT_CONTENT)
+                    if sent:
+                        await record_event("file_received", id)
+                    if sent and AUTO_DELETE_TIME and AUTO_DELETE_TIME > 0:
+                        track_msgs.append(sent)
+                except FloodWait as e:
+                    await asyncio.sleep(e.value)
+                    try:
+                        cached = await get_or_fetch(client, message_id, selected_channel)
+                        sent = await send_cached(client, message.from_user.id, cached, PROTECT_CONTENT)
+                        if sent:
+                            await record_event("file_received", id)
+                        if sent and AUTO_DELETE_TIME and AUTO_DELETE_TIME > 0:
+                            track_msgs.append(sent)
+                    except Exception as retry_error:
+                        print(f"Cached delivery retry failed for {message_id}: {retry_error}")
+                except Exception as e:
+                    print(f"Cached delivery failed for {message_id}: {e}")
+
+        if track_msgs:
+            asyncio.create_task(delete_file(track_msgs, client, None))
+        else:
+            print("No messages to track for deletion.")
+
+        return
+    else:
+        reply_markup = InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton("😊 About Me", callback_data = "about"),
+                    InlineKeyboardButton("🔒 Close", callback_data = "close")
+                ]
+            ]
+        )
+        if START_PIC:  # Check if START_PIC has a value
+            await message.reply_photo(
+                photo=START_PIC,
+                caption=START_MSG.format(
+                    first=message.from_user.first_name,
+                    last=message.from_user.last_name,
+                    username=None if not message.from_user.username else '@' + message.from_user.username,
+                    mention=message.from_user.mention,
+                    id=message.from_user.id
+                ),
+                reply_markup=reply_markup,
+                quote=True
+            )
+        else:  # If START_PIC is empty, send only the text
             await message.reply_text(
                 text=START_MSG.format(
                     first=message.from_user.first_name,
@@ -136,26 +162,9 @@ async def start_command(client: Client, message: Message):
                 disable_web_page_preview=True,
                 quote=True
             )
-
-        else:
-            verify_status = await get_verify_status(id)
-            if IS_VERIFY and not verify_status['is_verified']:
-                short_url = f"api.shareus.io"
-                full_tut_url = f"https://t.me/neprosz/3"
-                token = ''.join(random.choices(string.ascii_letters + string.digits, k=10))
-                await update_verify_status(id, verify_token=token, link="")
-                link = await get_shortlink(SHORTLINK_URL, SHORTLINK_API,f'https://telegram.dog/{client.username}?start=verify_{token}')
-                btn = [
-                    [InlineKeyboardButton("Click here", url=link)],
-                    [InlineKeyboardButton('How to use the bot', url=full_tut_url)]
-                ]
-                await message.reply(f"Your Ads token is expired, refresh your token and try again.\n\nToken Timeout: {get_exp_time(VERIFY_EXPIRE)}\n\nWhat is the token?\n\nThis is an ads token. If you pass 1 ad, you can use the bot for 24 Hour after passing the ad.", reply_markup=InlineKeyboardMarkup(btn), protect_content=False, quote=True)
-
-# ... (rest of the code remains unchanged))
-
+        return
 
     
-        
 #=====================================================================================##
 
 WAIT_MSG = """"<b>Processing ...</b>"""
@@ -164,41 +173,6 @@ REPLY_ERROR = """<code>Use this command as a replay to any telegram message with
 
 #=====================================================================================##
 
-    
-    
-@Bot.on_message(filters.command('start') & filters.private)
-async def not_joined(client: Client, message: Message):
-    buttons = [
-        [
-            InlineKeyboardButton(
-                "Join Channel",
-                url = client.invitelink)
-        ]
-    ]
-    try:
-        buttons.append(
-            [
-                InlineKeyboardButton(
-                    text = 'Try Again',
-                    url = f"https://t.me/{client.username}?start={message.command[1]}"
-                )
-            ]
-        )
-    except IndexError:
-        pass
-
-    await message.reply(
-        text = FORCE_MSG.format(
-                first = message.from_user.first_name,
-                last = message.from_user.last_name,
-                username = None if not message.from_user.username else '@' + message.from_user.username,
-                mention = message.from_user.mention,
-                id = message.from_user.id
-            ),
-        reply_markup = InlineKeyboardMarkup(buttons),
-        quote = True,
-        disable_web_page_preview = True
-    )
 
 @Bot.on_message(filters.command('users') & filters.private & filters.user(ADMINS))
 async def get_users(client: Bot, message: Message):
@@ -223,11 +197,12 @@ async def send_text(client: Bot, message: Message):
                 await broadcast_msg.copy(chat_id)
                 successful += 1
             except FloodWait as e:
-                await asyncio.sleep(e.x)
+                await asyncio.sleep(e.value)
                 await broadcast_msg.copy(chat_id)
                 successful += 1
             except UserIsBlocked:
                 await del_user(chat_id)
+                await record_event("blocked", chat_id)
                 blocked += 1
             except InputUserDeactivated:
                 await del_user(chat_id)
